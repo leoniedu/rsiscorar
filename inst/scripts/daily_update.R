@@ -190,6 +190,19 @@ upload_to_release <- function(files, tag, label) {
   n_uploaded
 }
 
+if (UPLOAD_TO_GITHUB) {
+  # Retry local files that never made it online (e.g. failed uploads)
+  local_files <- list.files(OUTPUT_DIR, pattern = "\\.(grib2|geojson)$",
+                            full.names = TRUE)
+  online <- c(.list_release_assets(release_tag),
+              .list_release_assets(geojson_release_tag))
+  pending <- local_files[!basename(local_files) %in% online]
+  generated_grib_files <- union(generated_grib_files,
+                                grep("\\.grib2$", pending, value = TRUE))
+  generated_geojson_files <- union(generated_geojson_files,
+                                   grep("\\.geojson$", pending, value = TRUE))
+}
+
 n_total <- length(generated_grib_files) + length(generated_geojson_files)
 
 if (UPLOAD_TO_GITHUB && n_total > 0L) {
