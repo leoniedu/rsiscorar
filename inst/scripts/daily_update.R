@@ -13,7 +13,7 @@ library(rsiscorar)
 # -----------------------------------------------------------------------------
 
 FORECAST_DAYS <- 90
-LOOKBACK_DAYS <- 90
+LOOKBACK_DAYS <- 7
 AREAS <- c("baiatos")
 RESOLUTION <- 0.005
 GEOJSON_RESOLUTION <- 0.005
@@ -39,6 +39,29 @@ geojson_release_tag <- paste0("geojson", GEOJSON_RESOLUTION_STR)
 }
 .ensure_release(release_tag, GITHUB_REPO)
 .ensure_release(geojson_release_tag, GITHUB_REPO)
+
+.list_release_assets <- function(tag) {
+  out <- system2("gh", c("release", "view", tag, "--repo", GITHUB_REPO,
+                         "--json", "assets", "--jq", ".assets[].name"),
+                 stdout = TRUE, stderr = FALSE)
+  if (length(out) > 0L) out else character(0)
+}
+
+# Oldest date before the lookback window missing from either release (max 1)
+.find_backfill_date <- function(area, before) {
+  asset_dates <- function(assets, res, ext) {
+    pat <- sprintf("^%s_(\\d{8})_%s\\.%s$", area, res, ext)
+    as.Date(sub(pat, "\\1", grep(pat, assets, value = TRUE)), "%Y%m%d")
+  }
+  grib <- asset_dates(.list_release_assets(release_tag), RESOLUTION_STR, "grib2")
+  geojson <- asset_dates(.list_release_assets(geojson_release_tag),
+                         GEOJSON_RESOLUTION_STR, "geojson")
+  online <- c(grib, geojson)
+  if (length(online) == 0L || min(online) >= before) return(NULL)
+  candidates <- seq(min(online), before - 1, by = "day")
+  missing <- candidates[!(candidates %in% grib & candidates %in% geojson)]
+  if (length(missing) > 0L) missing[1] else NULL
+}
 
 
 # -----------------------------------------------------------------------------
@@ -70,7 +93,16 @@ generated_geojson_files <- character(0)
 for (area in AREAS) {
   cli::cli_h2("Processing: {toupper(area)}")
 
-  for (d in dates) {
+  area_dates <- dates
+  if (UPLOAD_TO_GITHUB) {
+    backfill <- .find_backfill_date(area, before = min(dates))
+    if (!is.null(backfill)) {
+      cli::cli_inform("Backfilling missing day: {backfill}")
+      area_dates <- c(backfill, dates)
+    }
+  }
+
+  for (d in area_dates) {
     d <- as.Date(d, origin = "1970-01-01")
     output_file <- file.path(
       OUTPUT_DIR,
@@ -173,13 +205,6 @@ if (UPLOAD_TO_GITHUB && n_total > 0L) {
 
 if (CLEANUP_OLD && UPLOAD_TO_GITHUB) {
   cli::cli_h2("Verifying uploads & cleanup")
-
-  .list_release_assets <- function(tag) {
-    out <- system2("gh", c("release", "view", tag, "--repo", GITHUB_REPO,
-                           "--json", "assets", "--jq", ".assets[].name"),
-                   stdout = TRUE, stderr = FALSE)
-    if (length(out) > 0L) out else character(0)
-  }
 
   github_grib_files <- .list_release_assets(release_tag)
   cli::cli_inform("Verified {length(github_grib_files)} GRIB file(s) on GitHub [{release_tag}]")
