@@ -81,9 +81,9 @@ test_that("events are increasing and alternate high/low", {
     expect_true(all(diff(as.numeric(dt$time)) > 0))
     expect_gt(nrow(dt), 1300)
     expect_false(anyNA(dt$high))
+    expect_true(all(dt$high[-1] != dt$high[-nrow(dt)]))
   }
-  dt <- parse_quietly(read_fixture_pages(2027))
-  expect_true(all(dt$high[-1] != dt$high[-nrow(dt)]))
+  expect_false(any(parse_quietly(read_fixture_pages(2027))$imputed))
 })
 
 test_that("Rio de Janeiro: many events a day, small fonts, non-extremum entries", {
@@ -104,17 +104,49 @@ test_that("Rio de Janeiro: many events a day, small fonts, non-extremum entries"
   expect_lt(mean(is.na(dt$high)), 0.05)
 })
 
-test_that("an event skipped by the table warns and keeps both highs", {
+test_that("an event skipped by the table is imputed from a harmonic fit", {
   expect_warning(
     dt <- .parse_tide_pages(read_fixture_pages(2026)),
-    "2026-08-31 18:01",
+    "2026-08-31 18:01.*imputed",
     class = "rsiscorar_tide_table_gap"
   )
-  same <- which(dt$high[-1] == dt$high[-nrow(dt)])
-  expect_length(same, 1L)
-  expect_equal(dt$time[same], utc("2026-08-31 21:01"))
-  expect_equal(dt$height_m[same + 0:1], c(2.30, 2.34))
-  expect_equal(dt$high[same + 0:1], c(TRUE, TRUE))
+  # The 2026 table skips the low water between 31 Aug 18:01 2.30 and
+  # 1 Sep 06:16 2.34 (local); the fitted curve puts it at 23:58, 0.32 m
+  expect_equal(nrow(dt), 1411L)
+  imp <- dt[imputed == TRUE]
+  expect_equal(nrow(imp), 1L)
+  expect_equal(imp$time, utc("2026-09-01 02:58"))
+  expect_equal(imp$height_m, 0.32)
+  expect_false(imp$high)
+  expect_equal(sum(dt$imputed), 1L)
+})
+
+test_that("imputation can be turned off", {
+  dt <- parse_quietly(read_fixture_pages(2026))
+  pages <- read_fixture_pages(2026)
+  expect_warning(
+    off <- .parse_tide_pages(pages, impute = FALSE),
+    "not imputed",
+    class = "rsiscorar_tide_table_gap"
+  )
+  expect_equal(nrow(off), 1410L)
+  expect_false(any(off$imputed))
+  same <- which(off$high[-1] == off$high[-nrow(off)])
+  expect_equal(off$time[same], utc("2026-08-31 21:01"))
+  expect_equal(off$high[same + 0:1], c(TRUE, TRUE))
+})
+
+test_that("a poor harmonic fit leaves the gap empty", {
+  dt <- parse_quietly(read_fixture_pages(2026))
+  ev <- dt[imputed == FALSE]
+  gap <- which(diff(as.numeric(ev$time)) / 3600 > 10)
+  res <- .tide_impute_gaps(ev$time, ev$height_m, gap, year = 2026L, max_sd = 0.001)
+  expect_equal(nrow(res$events), 0L)
+  expect_gt(res$fit_sd, 0.001)
+
+  res <- .tide_impute_gaps(ev$time, ev$height_m, gap, year = 2026L)
+  expect_equal(nrow(res$events), 1L)
+  expect_lt(res$fit_sd, 0.05)
 })
 
 test_that("many events that are neither high nor low abort", {
@@ -201,6 +233,11 @@ test_that("write_tide_table_json writes one file per station-year", {
   expect_equal(js$events$t[1], "2026-01-01T05:01:00Z")
   expect_equal(js$events$h[1], 2.22)
   expect_true(js$events$high[1])
+
+  # "imputed": true only on the imputed event; the key is absent elsewhere
+  raw <- readLines(out, warn = FALSE)
+  expect_equal(lengths(regmatches(raw, gregexpr('"imputed"', raw))), 1L)
+  expect_true(grepl('{"t":"2026-09-01T02:58:00Z","h":0.32,"high":false,"imputed":true}', raw, fixed = TRUE))
 
   # NA high is written as null
   rio <- parse_quietly(read_fixture_pages(2027, "porto-do-rio-de-janeiro"))

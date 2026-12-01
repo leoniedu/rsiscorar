@@ -61,7 +61,7 @@ utils::globalVariables(c(
   "frequency_deg_hour", "frequency_scaled",
   "node", "constituent", "lon_r", "lat_r",
   "x", "y", "text", "slug", "year", "time", "N", "hh", "mm", "local",
-  "height_m"
+  "height_m", "imputed"
 ))
 
 .onAttach <- function(libname, pkgname) {

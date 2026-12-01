@@ -18,19 +18,26 @@
 #' not match its date, times not increasing in reading order, gaps longer
 #' than 18 hours,
 #' heights outside -2 to 10 m, more than 10 events in a day, or more than 5%
-#' of events that are neither a high nor a low water. A gap much longer than
-#' usual (an event the table itself skips) only warns, with class
-#' `rsiscorar_tide_table_gap`.
+#' of events that are neither a high nor a low water.
+#'
+#' A gap much longer than usual means the table itself skips an event (the
+#' 2026 Salvador table drops a low water at a page break). It warns, with
+#' class `rsiscorar_tide_table_gap`, and with `impute = TRUE` the missing
+#' event is filled from a harmonic curve (29 constituents) fitted to the
+#' year's listed highs and lows. Held-out days of the Salvador table come
+#' back within about 10 minutes and 4 cm. Nothing is filled when the curve
+#' misses the listed heights by more than 5 cm (standard deviation).
 #'
 #' Requires the `pdftools` package.
 #'
 #' @param path Character: path to the PDF.
+#' @param impute Logical: fill events the table skips. Default: `TRUE`.
 #' @return A data.table with one row per event and columns `station`, `slug`,
 #'   `lat`, `lon`, `year`, `utc_offset_h`, `mean_level_m`, `chart`, `time`
-#'   (POSIXct, UTC), `height_m` (above chart datum) and `high` (`TRUE` for
+#'   (POSIXct, UTC), `height_m` (above chart datum), `high` (`TRUE` for
 #'   high water, `FALSE` for low water, `NA` for the occasional listed event
-#'   that is neither). A PDF holding several stations or years yields all of
-#'   them.
+#'   that is neither) and `imputed` (`TRUE` for an event not in the table).
+#'   A PDF holding several stations or years yields all of them.
 #'
 #' @examples
 #' \dontrun{
@@ -38,19 +45,20 @@
 #' tides[high == TRUE]
 #' }
 #' @export
-read_tide_table <- function(path) {
+read_tide_table <- function(path, impute = TRUE) {
   rlang::check_installed("pdftools")
   if (!file.exists(path)) {
     cli::cli_abort("File not found: {.path {path}}")
   }
-  .parse_tide_pages(pdftools::pdf_data(path))
+  .parse_tide_pages(pdftools::pdf_data(path), impute = impute)
 }
 
 #' Write tide table events as JSON
 #'
 #' Writes one `tabua_<slug>_<year>.json` file per station-year in `dt`:
 #' `{station, slug, lat, lon, year, utc_offset_h, mean_level_m, chart,
-#' source_md5, events: [{t, h, high}]}`, with `t` an ISO 8601 UTC time.
+#' source_md5, events: [{t, h, high}]}`, with `t` an ISO 8601 UTC time. An
+#' imputed event also carries `"imputed": true`.
 #'
 #' Requires the `jsonlite` package.
 #'
@@ -78,17 +86,23 @@ write_tide_table_json <- function(dt, dir, source_md5 = NULL) {
       mean_level_m = g$mean_level_m[1],
       chart = g$chart[1],
       source_md5 = source_md5,
-      events = data.frame(
-        t = format(g$time, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-        h = g$height_m,
-        high = g$high
-      )
+      events = .tide_json_events(g)
     )
     paths[i] <- file.path(dir, sprintf("tabua_%s_%d.json", g$slug[1], g$year[1]))
     jsonlite::write_json(out, paths[i], auto_unbox = TRUE, digits = NA,
                          na = "null", null = "null")
   }
   invisible(paths)
+}
+
+.tide_json_events <- function(g) {
+  t <- format(g$time, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  imputed <- if ("imputed" %in% names(g)) g$imputed else logical(nrow(g))
+  lapply(seq_len(nrow(g)), function(j) {
+    e <- list(t = t[j], h = g$height_m[j], high = g$high[j])
+    if (isTRUE(imputed[j])) e$imputed <- TRUE
+    e
+  })
 }
 
 .tide_abort <- function(msg, .envir = parent.frame()) {
@@ -277,7 +291,7 @@ write_tide_table_json <- function(dt, dir, source_md5 = NULL) {
   )
 }
 
-.tide_station_year <- function(parts) {
+.tide_station_year <- function(parts, impute = TRUE) {
   info <- parts[[1]]$info
   label <- paste(info$station, info$year)
   days <- do.call(c, lapply(parts, `[[`, "days"))
@@ -316,13 +330,6 @@ write_tide_table_json <- function(dt, dir, source_md5 = NULL) {
   # neighbours across it are not compared.
   typical <- sort(gaps)[ceiling(length(gaps) / 2)]
   skipped <- gaps > 1.6 * typical
-  if (any(skipped)) {
-    at <- format(ev$local[skipped], "%Y-%m-%d %H:%M")
-    cli::cli_warn(
-      "{label}: the table seems to skip an event after {.val {at}} (local time).",
-      class = "rsiscorar_tide_table_gap"
-    )
-  }
   h <- ev$height_m
   prev <- c(NA, h[-length(h)])
   prev[c(TRUE, skipped)] <- NA
@@ -338,6 +345,31 @@ write_tide_table_json <- function(dt, dir, source_md5 = NULL) {
     .tide_abort("{label}: {n_neither} events are neither a high nor a low water.")
   }
 
+  events <- data.table::data.table(time = ev$time, height_m = h, high = high,
+                                   imputed = FALSE)
+  if (any(skipped)) {
+    at <- format(ev$local[skipped], "%Y-%m-%d %H:%M")
+    note <- "not imputed"
+    if (impute) {
+      fill <- .tide_impute_gaps(ev$time, h, which(skipped), info$year)
+      if (nrow(fill$events)) {
+        events <- rbind(events, fill$events[, imputed := TRUE])
+        data.table::setorder(events, time)
+        note <- paste0("imputed ", paste0(
+          ifelse(fill$events$high, "high", "low"), " water ",
+          format(fill$events$time + info$utc_offset_h * 3600, "%Y-%m-%d %H:%M", tz = "UTC"),
+          " (", fill$events$height_m, " m)", collapse = ", "
+        ), " from a harmonic fit")
+      } else {
+        note <- sprintf("not imputed, the harmonic fit is off by %.2f m", fill$fit_sd)
+      }
+    }
+    cli::cli_warn(
+      "{label}: the table seems to skip an event after {.val {at}} (local time); {note}.",
+      class = "rsiscorar_tide_table_gap"
+    )
+  }
+
   data.table::data.table(
     station = info$station,
     slug = .tide_slug(info$station),
@@ -347,18 +379,67 @@ write_tide_table_json <- function(dt, dir, source_md5 = NULL) {
     utc_offset_h = info$utc_offset_h,
     mean_level_m = info$mean_level_m,
     chart = info$chart,
-    time = ev$time,
-    height_m = h,
-    high = high
+    events
   )
 }
 
-.parse_tide_pages <- function(pages) {
+# Speeds (degrees per hour) of the constituents fitted to fill skipped events
+.tide_speeds <- c(
+  SA = 0.0410686, SSA = 0.0821373, MM = 0.5443747, MSF = 1.0158958,
+  MF = 1.0980331, Q1 = 13.3986609, O1 = 13.9430356, P1 = 14.9589314,
+  K1 = 15.0410686, J1 = 15.5854433, OO1 = 16.1391017, `2N2` = 27.8953548,
+  MU2 = 27.9682084, N2 = 28.4397295, NU2 = 28.5125831, M2 = 28.9841042,
+  L2 = 29.5284789, T2 = 29.9589333, S2 = 30, K2 = 30.0821373,
+  M3 = 43.4761563, MK3 = 44.0251729, MN4 = 57.4238337, M4 = 57.9682084,
+  MS4 = 58.9841042, S4 = 60, M6 = 86.9523127, `2MS6` = 87.9682084,
+  M8 = 115.9364166
+)
+
+.tide_design <- function(t, slope = FALSE) {
+  w <- .tide_speeds * pi / 180
+  cols <- lapply(w, function(o) {
+    if (slope) cbind(-o * sin(o * t), o * cos(o * t)) else cbind(cos(o * t), sin(o * t))
+  })
+  cbind(if (slope) 0 else 1, do.call(cbind, cols))
+}
+
+# Fits a harmonic curve to the listed events (their heights, and zero slope
+# at each, since they are highs and lows) and returns the curve's highs and
+# lows inside each skipped gap. `gaps` indexes the event before each gap.
+.tide_impute_gaps <- function(time, h, gaps, year, max_sd = 0.05) {
+  none <- data.table::data.table(time = time[0], height_m = numeric(), high = logical())
+  t0 <- as.POSIXct(sprintf("%d-01-01", year), tz = "UTC")
+  th <- as.numeric(difftime(time, t0, units = "hours"))
+  if (length(th) < 4L * ncol(.tide_design(0))) {
+    return(list(events = none, fit_sd = NA_real_))
+  }
+  # Slope rows are in m/h; doubling weighs them like the height rows
+  a <- rbind(.tide_design(th), 2 * .tide_design(th, slope = TRUE))
+  beta <- qr.coef(qr(a), c(h, numeric(length(th))))
+  beta[is.na(beta)] <- 0
+  fit_sd <- stats::sd(h - drop(.tide_design(th) %*% beta))
+  if (fit_sd > max_sd) return(list(events = none, fit_sd = fit_sd))
+
+  filled <- lapply(gaps, function(i) {
+    # Minute grid, an hour clear of the listed events at either end
+    tt <- seq(th[i] + 1, th[i + 1] - 1, by = 1 / 60)
+    curve <- drop(.tide_design(tt) %*% beta)
+    k <- which(diff(sign(diff(curve))) != 0) + 1L
+    data.table::data.table(
+      time = t0 + round(tt[k] * 60) * 60,
+      height_m = round(curve[k], 2),
+      high = diff(curve)[k] < 0
+    )
+  })
+  list(events = data.table::rbindlist(c(list(none), filled)), fit_sd = fit_sd)
+}
+
+.parse_tide_pages <- function(pages, impute = TRUE) {
   parts <- lapply(seq_along(pages), function(p) {
     words <- data.table::as.data.table(pages[[p]])[, .(x, y, text = as.character(text))]
     .tide_page_events(words, p)
   })
   keys <- vapply(parts, function(pt) paste(pt$info$station, pt$info$year), "")
   data.table::rbindlist(lapply(split(parts, factor(keys, unique(keys))),
-                               .tide_station_year))
+                               .tide_station_year, impute = impute))
 }

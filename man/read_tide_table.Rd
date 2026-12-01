@@ -4,18 +4,20 @@
 \alias{read_tide_table}
 \title{Read a CHM tide table PDF}
 \usage{
-read_tide_table(path)
+read_tide_table(path, impute = TRUE)
 }
 \arguments{
 \item{path}{Character: path to the PDF.}
+
+\item{impute}{Logical: fill events the table skips. Default: \code{TRUE}.}
 }
 \value{
 A data.table with one row per event and columns \code{station}, \code{slug},
 \code{lat}, \code{lon}, \code{year}, \code{utc_offset_h}, \code{mean_level_m}, \code{chart}, \code{time}
-(POSIXct, UTC), \code{height_m} (above chart datum) and \code{high} (\code{TRUE} for
+(POSIXct, UTC), \code{height_m} (above chart datum), \code{high} (\code{TRUE} for
 high water, \code{FALSE} for low water, \code{NA} for the occasional listed event
-that is neither). A PDF holding several stations or years yields all of
-them.
+that is neither) and \code{imputed} (\code{TRUE} for an event not in the table).
+A PDF holding several stations or years yields all of them.
 }
 \description{
 Parses a yearly tide table ("Tábua de Maré") published by the
@@ -29,9 +31,15 @@ Fuso, unexpected tokens, a missing or duplicated day, a weekday that does
 not match its date, times not increasing in reading order, gaps longer
 than 18 hours,
 heights outside -2 to 10 m, more than 10 events in a day, or more than 5\%
-of events that are neither a high nor a low water. A gap much longer than
-usual (an event the table itself skips) only warns, with class
-\code{rsiscorar_tide_table_gap}.
+of events that are neither a high nor a low water.
+
+A gap much longer than usual means the table itself skips an event (the
+2026 Salvador table drops a low water at a page break). It warns, with
+class \code{rsiscorar_tide_table_gap}, and with \code{impute = TRUE} the missing
+event is filled from a harmonic curve (29 constituents) fitted to the
+year's listed highs and lows. Held-out days of the Salvador table come
+back within about 10 minutes and 4 cm. Nothing is filled when the curve
+misses the listed heights by more than 5 cm (standard deviation).
 
 Requires the \code{pdftools} package.
 }

@@ -19,7 +19,8 @@ Invisibly, the paths of the files written.
 }
 \description{
 Writes one \verb{tabua_<slug>_<year>.json} file per station-year in \code{dt}:
-\verb{\{station, slug, lat, lon, year, utc_offset_h, mean_level_m, chart, source_md5, events: [\{t, h, high\}]\}}, with \code{t} an ISO 8601 UTC time.
+\verb{\{station, slug, lat, lon, year, utc_offset_h, mean_level_m, chart, source_md5, events: [\{t, h, high\}]\}}, with \code{t} an ISO 8601 UTC time. An
+imputed event also carries \code{"imputed": true}.
 }
 \details{
 Requires the \code{jsonlite} package.
