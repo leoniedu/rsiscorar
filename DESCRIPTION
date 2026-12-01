@@ -1,5 +1,5 @@
 Package: rsiscorar
-Title: Interface to the SISCORAR Tidal Current Prediction System
+Title: Brazilian Navy Tidal Predictions: SISCORAR Currents and CHM Tide Tables
 Version: 0.1.0
 Authors@R:
     person("Eduardo", "Leoni",
@@ -15,6 +15,8 @@ Description: Predicts ocean currents for 5 Brazilian coastal bays using
     (~90,000 nodes). Exports to GRIB2, NetCDF, and GeoJSON formats for
     marine navigation software. SISCORAR is the Brazilian Navy's
     (DHN/REMO) adaptation of the ADCIRC finite-element coastal ocean model.
+    Also parses the yearly tide tables published as PDFs by the Navy's
+    Centro de Hidrografia da Marinha (CHM) into high and low water events.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
