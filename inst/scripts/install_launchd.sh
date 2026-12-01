@@ -1,67 +1,83 @@
 #!/bin/bash
 # =============================================================================
-# Install SISCORAR Daily Update launchd agent
+# Install SISCORAR launchd agents
 #
-# This script installs the launchd agent for running daily GRIB updates.
+# - com.siscorar.daily-update: daily GRIB updates (6:00 AM)
+# - com.siscorar.tide-tables:  tide table PDFs saved into data-raw/tabuas/
+#                              (on save, plus Mondays 7:00 AM)
+#
 # Run from the rsiscorar package directory.
 # =============================================================================
 
 set -e
 
-PLIST_NAME="com.siscorar.daily-update.plist"
-PLIST_SOURCE="inst/launchd/${PLIST_NAME}"
-PLIST_DEST="${HOME}/Library/LaunchAgents/${PLIST_NAME}"
-LOG_FILE="${HOME}/Library/Logs/siscorar-daily-update.log"
-
-echo "SISCORAR Daily Update - launchd Installation"
-echo "============================================="
+echo "SISCORAR - launchd Installation"
+echo "==============================="
 echo
-
-# Check we're in the right directory
-if [ ! -f "${PLIST_SOURCE}" ]; then
-    echo "Error: Cannot find ${PLIST_SOURCE}"
-    echo "Please run this script from the rsiscorar package directory."
-    exit 1
-fi
 
 # Create LaunchAgents directory if needed
 mkdir -p "${HOME}/Library/LaunchAgents"
 
-# Unload existing agent if present
-if launchctl list | grep -q "com.siscorar.daily-update"; then
-    echo "Unloading existing agent..."
-    launchctl unload "${PLIST_DEST}" 2>/dev/null || true
-fi
+install_agent() {
+    local label="$1"
+    local log_file="$2"
+    local plist_source="inst/launchd/${label}.plist"
+    local plist_dest="${HOME}/Library/LaunchAgents/${label}.plist"
 
-# Copy plist to LaunchAgents
-echo "Installing plist to ${PLIST_DEST}..."
-cp "${PLIST_SOURCE}" "${PLIST_DEST}"
+    # Check we're in the right directory
+    if [ ! -f "${plist_source}" ]; then
+        echo "Error: Cannot find ${plist_source}"
+        echo "Please run this script from the rsiscorar package directory."
+        exit 1
+    fi
 
-# Ensure log directory exists
-mkdir -p "$(dirname "${LOG_FILE}")"
+    # Unload existing agent if present
+    if launchctl list | grep -q "${label}"; then
+        echo "Unloading existing agent ${label}..."
+        launchctl unload "${plist_dest}" 2>/dev/null || true
+    fi
 
-# Load the agent
-echo "Loading launchd agent..."
-launchctl load "${PLIST_DEST}"
+    # Copy plist to LaunchAgents
+    echo "Installing plist to ${plist_dest}..."
+    cp "${plist_source}" "${plist_dest}"
 
-# Verify installation
-echo
-echo "Verification:"
-if launchctl list | grep -q "com.siscorar.daily-update"; then
-    echo "  [OK] Agent is loaded"
-else
-    echo "  [WARN] Agent may not be loaded correctly"
-fi
+    # Ensure log directory exists
+    mkdir -p "$(dirname "${log_file}")"
 
-echo
+    # Load the agent
+    echo "Loading launchd agent ${label}..."
+    launchctl load "${plist_dest}"
+
+    # Verify installation
+    if launchctl list | grep -q "${label}"; then
+        echo "  [OK] ${label} is loaded"
+    else
+        echo "  [WARN] ${label} may not be loaded correctly"
+    fi
+    echo
+}
+
+DAILY_LOG="${HOME}/Library/Logs/siscorar-daily-update.log"
+TIDES_LOG="${HOME}/Library/Logs/siscorar-tide-tables.log"
+
+# The tide tables agent watches this folder; it must exist
+mkdir -p data-raw/tabuas
+
+install_agent "com.siscorar.daily-update" "${DAILY_LOG}"
+install_agent "com.siscorar.tide-tables" "${TIDES_LOG}"
+
 echo "Installation complete!"
 echo
 echo "The daily update will run at 6:00 AM each day."
 echo "If the computer is asleep at that time, it will run when woken."
+echo "Tide tables are processed when a PDF is saved into data-raw/tabuas/,"
+echo "and every Monday at 7:00 AM."
 echo
 echo "Useful commands:"
-echo "  View logs:      tail -f ${LOG_FILE}"
+echo "  View logs:      tail -f ${DAILY_LOG}"
+echo "                  tail -f ${TIDES_LOG}"
 echo "  Run now:        launchctl start com.siscorar.daily-update"
+echo "                  launchctl start com.siscorar.tide-tables"
 echo "  Check status:   launchctl list | grep siscorar"
-echo "  Uninstall:      launchctl unload ${PLIST_DEST} && rm ${PLIST_DEST}"
+echo "  Uninstall:      launchctl unload ~/Library/LaunchAgents/<label>.plist && rm ~/Library/LaunchAgents/<label>.plist"
 echo
