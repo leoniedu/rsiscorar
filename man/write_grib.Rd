@@ -15,6 +15,10 @@ write_grib(dt, output_file, hours = 0:23, resolution = NULL, area = NULL)
 
 \item{resolution}{Numeric: grid resolution in degrees. Default: auto-detect
 from data.}
+
+\item{area}{Character: bay name (e.g. \code{"baiatos"}). When given, grid cells
+on land (bundled GSHHG full-resolution coastline) are set to missing.
+Default: \code{NULL} (no land mask).}
 }
 \value{
 Invisibly returns the output file path.

@@ -8,6 +8,9 @@
 #' @param hours Integer vector: which hours to include. Default: `0:23` (all).
 #' @param resolution Numeric: grid resolution in degrees. Default: auto-detect
 #'   from data.
+#' @param area Character: bay name (e.g. `"baiatos"`). When given, grid cells
+#'   on land (bundled GSHHG full-resolution coastline) are set to missing.
+#'   Default: `NULL` (no land mask).
 #'
 #' @return Invisibly returns the output file path.
 #'

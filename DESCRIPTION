@@ -33,6 +33,7 @@ Suggests:
     jsonlite,
     ncdf4,
     pdftools,
+    piggyback,
     sf,
     terra,
     testthat (>= 3.0.0),
