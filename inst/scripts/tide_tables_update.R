@@ -102,8 +102,9 @@ write_index <- function() {
 # Uploads changed files plus local files missing from the release
 publish <- function(dir, tag, changed) {
   local <- list.files(dir, full.names = TRUE)
+  changed <- intersect(changed, local)
   online <- rsiscorar:::gh_release_assets(tag, GITHUB_REPO)
-  todo <- union(changed[file.exists(changed)], local[!basename(local) %in% online])
+  todo <- union(changed, local[!basename(local) %in% online])
   if (length(todo) == 0L) return(invisible(0L))
   ok <- rsiscorar:::gh_upload(todo, tag, GITHUB_REPO)
   cli::cli_inform("Release {.val {tag}}: uploaded {sum(ok)}/{length(ok)} file{?s}")
