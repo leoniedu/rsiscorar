@@ -38,6 +38,8 @@ The pipeline is: **configure → run prediction exe → read binary → query/ex
 | `R/export-grib.R` | `write_grib()` — exports to GRIB2 via ncdf4+CDO pipeline with caching. |
 | `R/export-netcdf.R` | `write_netcdf()` — exports to NetCDF4 via ncdf4. |
 | `R/export-geojson.R` | `write_uv_geojson()` — exports UV vectors as GeoJSON. |
+| `R/tide-table.R` | `read_tide_table()` parses CHM tide table PDFs (pdftools word positions) into high/low water events in UTC, with strict sanity checks; `write_tide_table_json()`. |
+| `R/release.R` | Internal `gh` CLI release helpers used by the tide tables script. |
 
 ## Key Data Flow
 
@@ -55,3 +57,7 @@ The pipeline is: **configure → run prediction exe → read binary → query/ex
 ## Daily Update Script
 
 `inst/scripts/daily_update.R` generates rolling 90-day GRIB2+GeoJSON forecasts and uploads to GitHub releases on `leoniedu/siscorar_gribs` via the `gh` CLI. Configured via launchd plist in `inst/launchd/`.
+
+## Tide Tables Script
+
+`inst/scripts/tide_tables_update.R` parses CHM tide table PDFs saved into `data-raw/tabuas/` (gitignored; never fetched from CHM by script) and publishes JSON to release `tabuas` and the source PDFs to `tabuas-fonte` on `leoniedu/siscorar_gribs`. State lives in `output/tabuas/state.csv`. Flags: `--no-upload`, `--reparse`. launchd agent `com.siscorar.tide-tables` watches the folder.
