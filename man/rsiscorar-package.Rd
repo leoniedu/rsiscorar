@@ -67,5 +67,10 @@ Useful links:
 \author{
 \strong{Maintainer}: Eduardo Leoni \email{e.leoni@gmail.com} (\href{https://orcid.org/0000-0003-0955-5232}{ORCID})
 
+Authors:
+\itemize{
+  \item Eduardo Leoni \email{e.leoni@gmail.com} (\href{https://orcid.org/0000-0003-0955-5232}{ORCID})
+}
+
 }
 \keyword{internal}

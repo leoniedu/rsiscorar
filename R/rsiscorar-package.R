@@ -59,7 +59,9 @@ utils::globalVariables(c(
   "lon_idx", "lat_idx", "flag",
   "i_lon", "i_lat", "speed", "direction", "u", "v",
   "frequency_deg_hour", "frequency_scaled",
-  "node", "constituent", "lon_r", "lat_r"
+  "node", "constituent", "lon_r", "lat_r",
+  "x", "y", "text", "slug", "year", "time", "N", "hh", "mm", "local",
+  "height_m"
 ))
 
 .onAttach <- function(libname, pkgname) {

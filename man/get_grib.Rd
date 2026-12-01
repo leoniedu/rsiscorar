@@ -28,7 +28,7 @@ when not available on GitHub (requires Wine + SISCORAR). If \code{FALSE},
 fails with an error when the GRIB is not cached.}
 
 \item{dest}{Character: local cache directory. Default uses
-\code{\link[tools:userdir]{tools::R_user_dir()}}.}
+\code{\link[tools:R_user_dir]{tools::R_user_dir()}}.}
 }
 \value{
 A \code{terra::SpatRaster} with U and V sea water velocity layers.

@@ -18,7 +18,6 @@ Description: Predicts ocean currents for 5 Brazilian coastal bays using
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
 URL: https://github.com/leoniedu/rsiscorar
 BugReports: https://github.com/leoniedu/rsiscorar/issues
 Depends:
@@ -31,6 +30,7 @@ Suggests:
     interp,
     jsonlite,
     ncdf4,
+    pdftools,
     sf,
     terra,
     testthat (>= 3.0.0),
@@ -40,3 +40,4 @@ SystemRequirements:
     SISCORAR 5.0 (https://www.marinha.mil.br/chm/dados-do-smm/corrente-de-mare),
     Wine (macOS/Linux, optional -- only needed for run_prediction() exe path),
     CDO and ecCodes (optional, for GRIB2 export)
+Config/roxygen2/version: 8.0.0
